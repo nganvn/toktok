@@ -1,5 +1,10 @@
 import SwiftUI
 import Photos
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 struct ContentView: View {
     @State private var url: String = ""
@@ -11,6 +16,11 @@ struct ContentView: View {
             TextField("Enter TikTok URL", text: $url)
                 .textFieldStyle(.roundedBorder)
                 .padding()
+
+            Button("Paste Link") {
+                pasteFromClipboard()
+            }
+            .disabled(isLoading)
 
             if isLoading {
                 ProgressView()
@@ -30,6 +40,24 @@ struct ContentView: View {
             }
         }
         .padding()
+    }
+
+    func pasteFromClipboard() {
+        let clipboardText: String?
+
+        #if os(macOS)
+        clipboardText = NSPasteboard.general.string(forType: .string)
+        #else
+        clipboardText = UIPasteboard.general.string
+        #endif
+
+        guard let clipboardText, !clipboardText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            message = "Clipboard is empty"
+            return
+        }
+
+        url = clipboardText.trimmingCharacters(in: .whitespacesAndNewlines)
+        message = nil
     }
 
     func downloadVideo(urlString: String) async {
