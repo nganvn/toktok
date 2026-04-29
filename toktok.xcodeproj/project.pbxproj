@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXFileReference section */
@@ -11,7 +11,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		EA5719DE2F6E6B3400596ED3 /* Exceptions for "toktok" folder in "toktok" target */ = {
+		EA5719DE2F6E6B3400596ED3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -21,14 +21,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		EA5719D12F6E5EB800596ED3 /* toktok */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				EA5719DE2F6E6B3400596ED3 /* Exceptions for "toktok" folder in "toktok" target */,
-			);
-			path = toktok;
-			sourceTree = "<group>";
-		};
+		EA5719D12F6E5EB800596ED3 /* toktok */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EA5719DE2F6E6B3400596ED3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = toktok; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +92,7 @@
 				};
 			};
 			buildConfigurationList = EA5719CA2F6E5EB800596ED3 /* Build configuration list for PBXProject "toktok" */;
+			compatibilityVersion = "Xcode 15.3";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -107,7 +101,6 @@
 			);
 			mainGroup = EA5719C62F6E5EB800596ED3;
 			minimizedProjectReferenceProxies = 1;
-			preferredProjectObjectVersion = 77;
 			productRefGroup = EA5719D02F6E5EB800596ED3 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
