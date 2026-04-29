@@ -7,19 +7,10 @@ import UIKit
 #endif
 
 struct ContentView: View {
-    struct DownloaderConfig {
-        let ajaxURL: URL
-        let nonce: String
-        let fetchedAt: Date
-    }
-
     enum LoadingPhase {
         case preview
         case download
     }
-
-    private let fallbackAjaxURL = URL(string: "https://tcc-agency.com/wp-admin/admin-ajax.php")!
-    private let configPageURL = URL(string: "https://tcc-agency.com/tiktok-download/")!
 
     @State private var url: String = ""
     @State private var isLoading = false
@@ -29,7 +20,6 @@ struct ContentView: View {
     @State private var previewThumbnailURL: URL?
     @State private var downloadVideoURL: URL?
     @State private var didDownload = false
-    @State private var downloaderConfig: DownloaderConfig?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -164,9 +154,6 @@ struct ContentView: View {
             }
         }
         .padding()
-        .task {
-            await fetchDownloaderConfigIfNeeded()
-        }
     }
 
     func pasteFromClipboard() async {
@@ -200,7 +187,7 @@ struct ContentView: View {
         }
 
         do {
-            let preview = try await requestVideoPreview(urlString: urlString, forceRefreshConfig: false)
+            let preview = try await requestVideoPreview(urlString: urlString)
 
             await MainActor.run {
                 previewTitle = preview.title
@@ -209,22 +196,11 @@ struct ContentView: View {
                 message = nil
             }
         } catch {
-            do {
-                let preview = try await requestVideoPreview(urlString: urlString, forceRefreshConfig: true)
-
-                await MainActor.run {
-                    previewTitle = preview.title
-                    previewThumbnailURL = preview.thumbnailURL
-                    downloadVideoURL = preview.videoURL
-                    message = nil
-                }
-            } catch {
-                await MainActor.run {
-                    previewTitle = nil
-                    previewThumbnailURL = nil
-                    downloadVideoURL = nil
-                    message = "Error: \(error.localizedDescription)"
-                }
+            await MainActor.run {
+                previewTitle = nil
+                previewThumbnailURL = nil
+                downloadVideoURL = nil
+                message = "Error: \(error.localizedDescription)"
             }
         }
 
@@ -275,159 +251,41 @@ struct ContentView: View {
         }
     }
     
-    func createBody(boundary: String, parameters: [String: String]) -> Data {
-        var body = Data()
-
-        for (key, value) in parameters {
-            body.append("--\(boundary)\r\n".data(using: .utf8)!)
-            body.append("Content-Disposition: form-data; name=\"\(key)\"\r\n\r\n".data(using: .utf8)!)
-            body.append("\(value)\r\n".data(using: .utf8)!)
+    func requestVideoPreview(urlString: String) async throws -> (title: String, thumbnailURL: URL?, videoURL: URL) {
+        guard let encodedURL = urlString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let apiURL = URL(string: "https://tikwm.com/api/?url=\(encodedURL)")
+        else {
+            throw NSError(domain: "InvalidURL", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid TikTok URL"])
         }
 
-        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
-        return body
-    }
-
-    func extractThumbnailURL(from dataDict: [String: Any], medias: [[String: Any]]) -> URL? {
-        let stringCandidates: [String?] = [
-            dataDict["thumbnail"] as? String,
-            dataDict["thumb"] as? String,
-            dataDict["cover"] as? String,
-            dataDict["image"] as? String,
-            dataDict["poster"] as? String,
-            medias.first?["thumbnail"] as? String,
-            medias.first?["thumb"] as? String,
-            medias.first?["cover"] as? String,
-            medias.first?["image"] as? String,
-            medias.first?["poster"] as? String
-        ]
-
-        for candidate in stringCandidates {
-            guard let candidate = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !candidate.isEmpty,
-                  let url = URL(string: candidate)
-            else {
-                continue
-            }
-
-            return url
-        }
-
-        return nil
-    }
-
-    func requestVideoPreview(urlString: String, forceRefreshConfig: Bool) async throws -> (title: String, thumbnailURL: URL?, videoURL: URL) {
-        guard let config = await fetchDownloaderConfigIfNeeded(forceRefresh: forceRefreshConfig) else {
-            throw NSError(domain: "ConfigError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Unable to load downloader config"])
-        }
-
-        let boundary = "Boundary-\(UUID().uuidString)"
-        var request = URLRequest(url: config.ajaxURL)
-        request.httpMethod = "POST"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-
-        let body = createBody(
-            boundary: boundary,
-            parameters: [
-                "action": "process_tiktok_url",
-                "nonce": config.nonce,
-                "url": urlString
-            ]
-        )
-
-        request.httpBody = body
+        var request = URLRequest(url: apiURL)
+        request.httpMethod = "GET"
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        request.setValue("https://trondbargie.nl", forHTTPHeaderField: "Origin")
+        request.setValue("https://trondbargie.nl/", forHTTPHeaderField: "Referer")
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
 
         let (data, _) = try await URLSession.shared.data(for: request)
 
         guard
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let success = json["success"] as? Bool, success,
-            let dataDict = json["data"] as? [String: Any],
-            let medias = dataDict["medias"] as? [[String: Any]]
+            let code = json["code"] as? Int, code == 0,
+            let dataDict = json["data"] as? [String: Any]
         else {
             throw NSError(domain: "ParseError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Unable to load video info"])
         }
 
         let title = dataDict["title"] as? String ?? "Untitled video"
-        let videoURLString = medias.first(where: {
-            ($0["quality"] as? String) == "hd_no_watermark"
-        })?["url"] as? String
-        let thumbnailURL = extractThumbnailURL(from: dataDict, medias: medias)
+        let thumbnailURL = (dataDict["cover"] as? String).flatMap { URL(string: $0) }
 
-        guard let videoURLString, let videoURL = URL(string: videoURLString) else {
+        guard let playURLString = dataDict["play"] as? String,
+              let videoURL = URL(string: playURLString)
+        else {
             throw NSError(domain: "NoVideo", code: -1, userInfo: [NSLocalizedDescriptionKey: "No downloadable video found"])
         }
 
         return (title: title, thumbnailURL: thumbnailURL, videoURL: videoURL)
-    }
-
-    func fetchDownloaderConfigIfNeeded(forceRefresh: Bool = false) async -> DownloaderConfig? {
-        if !forceRefresh,
-           let downloaderConfig,
-           Calendar.current.isDate(downloaderConfig.fetchedAt, inSameDayAs: Date()) {
-            return downloaderConfig
-        }
-
-        if forceRefresh {
-            await MainActor.run {
-                downloaderConfig = nil
-            }
-        }
-
-        var request = URLRequest(url: configPageURL)
-        request.httpMethod = "GET"
-        request.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
-        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
-        request.setValue("keep-alive", forHTTPHeaderField: "Connection")
-        request.setValue("navigate", forHTTPHeaderField: "Sec-Fetch-Mode")
-        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
-        request.setValue("document", forHTTPHeaderField: "Sec-Fetch-Dest")
-
-        do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            guard let html = String(data: data, encoding: .utf8) else {
-                return nil
-            }
-
-            guard let config = parseDownloaderConfig(from: html) else {
-                return nil
-            }
-
-            await MainActor.run {
-                downloaderConfig = config
-            }
-
-            return config
-        } catch {
-            return nil
-        }
-    }
-
-    func parseDownloaderConfig(from html: String) -> DownloaderConfig? {
-        let pattern = #"var\s+tiktok_downloader\s*=\s*\{[\s\S]*?"ajaxurl":\s*"([^"]+)"[\s\S]*?"nonce":\s*"([^"]+)"[\s\S]*?\}"#
-
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return nil
-        }
-
-        let range = NSRange(html.startIndex..., in: html)
-        guard let match = regex.firstMatch(in: html, range: range),
-              let ajaxRange = Range(match.range(at: 1), in: html),
-              let nonceRange = Range(match.range(at: 2), in: html)
-        else {
-            return nil
-        }
-
-        let ajaxURLString = html[ajaxRange].replacingOccurrences(of: "\\/", with: "/")
-        let nonce = String(html[nonceRange])
-
-        guard let ajaxURL = URL(string: ajaxURLString), !nonce.isEmpty else {
-            return nil
-        }
-
-        return DownloaderConfig(ajaxURL: ajaxURL, nonce: nonce, fetchedAt: Date())
     }
     
     func saveVideoToPhotos(data: Data) async throws {
